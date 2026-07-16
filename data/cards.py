@@ -1,3 +1,5 @@
+from typing import Union
+
 from models.card import AttackCard, SkillCard, PowerCard, AoEAttackCard, Card
 import copy
 STRIKE = AttackCard("Удар", 1, 6, "Наносит 6 урона.")
@@ -160,5 +162,76 @@ class HeavyBlade(AttackCard):
         return f"Наносит {damage} урона. Сила влияет на эту карту 3 раза."
 
 HEAVYBLADE = HeavyBlade("Тяжелый удар?", 2, 14, "Наносит 14 урона. Сила влияет на эту карту 3 раза.")
+
+class Wave(AttackCard):
+    def __init__(self, name, cost, damage, block, description, rarity = 1, is_temporary = False):
+        super().__init__(name, cost, damage, description, rarity, is_temporary)
+        self.block = block
+
+    def play(self, player, target = None):
+
+        if target is None:
+            return "Не выбрана цель."
+
+        block = self.block + player.dexterity
+        player.block += block
+
+        a = super().play(player, target)
+
+        return f"Вы получили {block} блока.\n{a}"
+
+    def get_descr(self, player: "Player", target = None):
+
+        block = self.block + player.dexterity
+        damage = self.calculate_damage(player, target)
+
+        return f"Даёт {block} блока. Наносит {damage} урона."
+
+WAVE = Wave(name="Волна", cost=1, damage=5, block=5, description="Даёт 5 блока. Наносит 5 урона.")
+
+class PommelStrike(AttackCard):
+    def __init__(self, name, cost, damage, description, rarity = 1, is_temporary = False):
+        super().__init__(name, cost, damage, description, rarity, is_temporary)
+
+    def play(self, player, target = None):
+
+        if target is None:
+            return "Не выбрана цель."
+
+        a = super().play(player, target)
+
+        player.draw_cards(1)
+
+        return f"{a}\nВы взяли 1 карту из колоды."
+
+    def get_descr(self, player, target = None):
+
+        damage = self.calculate_damage(player, target)
+
+        return f"Наносит {damage} урона. Вы получите одну карту из колоды."
+
+POMMEL_STRIKE = PommelStrike(name="Удар рукоятью", cost=1, damage=9, description="Наносит 9 урона. Позволяет взять одну карту из колоды.")
+
+class ShrugItOff(SkillCard):
+    def __init__(self, name, cost, block, description, rarity = 1, is_temporary = False):
+        super().__init__(name, cost, block, description, rarity, is_temporary)
+
+    def play(self, player, target = None):
+
+        block = self.block + player.dexterity
+        player.block += block
+        player.energy -= self.cost
+
+        player.draw_cards(1)
+
+        return f"Вы получили {block} блока. Вы взяли одну карту из колоды."
+
+    def get_descr(self, player, target = None):
+
+        block = self.block + player.dexterity
+
+        return f"Вы получите {block} блока. Вы получите одну карту из колоды."
+
+SHRUG_IT_OFF = ShrugItOff(name="Пожать плечами", cost=1, block=8, description="Даёт 8 блока. Позволяет взять одну карту.")
 
 
