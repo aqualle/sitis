@@ -1,7 +1,5 @@
 from typing import Union
 import random as rnd
-
-from models import Enemy
 from models.card import AttackCard, SkillCard, PowerCard, AoEAttackCard, Card
 import copy
 STRIKE = AttackCard("Удар", 1, 6, "Наносит 6 урона.")
@@ -303,7 +301,7 @@ BLOODLETTING = Bloodletting(
     name="Кровопускание",
     cost=0,
     block=0,
-    description="",
+    description="Потеряете 3 HP в обмен получите 2 очка энергии.",
     rarity=2,
     is_temporary=False
 )
