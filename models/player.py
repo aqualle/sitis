@@ -46,7 +46,11 @@ class Player:
         ]
         
         self.deck = [
-            DEFEND, BODYSLAM, CLASH, FLEX, HEAVYBLADE
+            DEFEND, BODYSLAM, CLASH, FLEX, HEAVYBLADE,
+            WAVE, POMMEL_STRIKE, SHRUG_IT_OFF, PERFECTED_STRIKE, BLUDGEON,
+            BLOODLETTING, ENTRENCH, HEMOKINESIS, TWIN_STRIKE, DROPKICK,
+            SWORD_BOOMERANG, THUNDER_CLAP
+
         ]
         self.shuffle()
 
