@@ -77,8 +77,6 @@ class AoEAttackCard(AttackCard):
         for target in targets:
             if target.is_alive():
                 dmg = super().calculate_damage(player, target)
-                if target.vulnerable > 0:
-                    dmg = int(dmg * 1.5)
                 target.take_damage(dmg)
         player.energy -= self.cost
         return f"⚔️ Применено {self.name} по всем врагам."
