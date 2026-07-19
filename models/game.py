@@ -88,12 +88,7 @@ class Game:
         self.enemies = enemies
 
         self.player.reset_for_new_battle()
-        self.player.energy = self.player.max_energy
-        self.player.block = 0
-        self.player.vulnerable = 0
-        self.player.weakness = 0
-        self.player.strength = 0
-        self.player.dexterity = 0
+
         for e in self.enemies:
             e.vulnerable = 0
             e.block = 0
@@ -104,14 +99,7 @@ class Game:
         self.player.potions.append(BlockPotion())  # даём одно зелье
         self.player.draw_cards(5)
 
-        for r in self.player.relics:
-            if hasattr(r, "on_battle_start"):
-                kw = {}
-                if "player" in r.req:
-                    kw["player"] = self.player
-                if "game" in r.req:
-                    kw["game"] = self
-                r.on_battle_start(**kw)
+        self.trigger_relic_event("on_battle_start")
 
         self.is_player_turn = True
         enemy_names = ", ".join(e.name for e in self.enemies)
@@ -162,9 +150,7 @@ class Game:
             gold_reward = 20
             self.gold += gold_reward
             self.action_log += f"\n💰 Получено {gold_reward} золота."
-            for r in self.player.relics:
-                if hasattr(r, "on_battle_end"):
-                    r.on_battle_end(self.player)
+            self.trigger_relic_event("on_battle_end")
             #self.game_over = True
             
             self.previous_state = self.state
@@ -182,10 +168,27 @@ class Game:
             return "Игра окончена."
         if not self.player.potions:
             return "У вас нет зелий."
-
         result = self.player.use_potion(potion_index)
         self.action_log += f"\n{result}"
         return result
+
+    def trigger_relic_event(self, event_name):
+        for relic in self.player.relics:
+            event_method = getattr(relic, event_name, None)
+
+            if event_method is None:
+                continue
+
+            kwargs = {}
+
+            if "player" in relic.req:
+                kwargs["player"] = self.player
+            if "game" in relic.req:
+                kwargs["game"] = self
+
+            event_method(**kwargs)
+
+
 
     def end_turn(self) -> str:
         if not self.get_alive_enemies():
@@ -195,15 +198,11 @@ class Game:
         if self.game_over:
             return "Игра окончена."
 
-        self.player.discard.extend(self.player.hand)
-        self.player.hand = []
-        self.player.energy = self.player.max_energy
-            
-        self.player.vulnerable = max(self.player.vulnerable - 1, 0)
-        self.player.weakness = max(self.player.weakness - 1, 0)
-        
-        if self.player.temp_str > 0:
-            self.player.strength -= self.player.temp_str
+        #в движке уже была осуществлена неполная логика
+        #достаточно вызвать метод end_turn у self.player
+        self.player.end_turn()
+
+        self.trigger_relic_event("on_turn_end")
 
         self.is_player_turn = False
         self.turn_count += 1
@@ -223,9 +222,8 @@ class Game:
             gold_reward = 20
             self.gold += gold_reward
             self.action_log += f"\n💰 Получено {gold_reward} золота."
-            for r in self.player.relics:
-                if hasattr(r, "on_battle_end"):
-                    r.on_battle_end(self.player)
+
+            self.trigger_relic_event("on_battle_end")
             #self.game_over = True
             
             # for card in self.player.hand:
@@ -248,10 +246,14 @@ class Game:
         for e in self.enemies:
             e.end_turn()
 
+        self.player.start_turn() # начало нового хода
+
+        self.trigger_relic_event("on_turn_start")
+
         self.is_player_turn = True
-        self.player.energy = self.player.max_energy
-        self.player.block = 0  # обнуляем блок в начале нового хода
-        self.player.draw_cards(5)
+
+
+
         self.action_log += f"\n🔄 Ваш ход. Энергия: {self.player.energy}. (Ход {self.turn_count+1})"
         return self.action_log
 

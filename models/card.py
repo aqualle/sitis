@@ -3,6 +3,7 @@ if TYPE_CHECKING:
     from .player import Player
     from .game import Game
     from .enemy import Enemy
+import copy
 
 class Card:
     """_summary_
@@ -32,6 +33,12 @@ class Card:
 
     def get_descr(self, player: "Player", target: "Enemy" = None): #получение описания с подсчитанными цифрами. Лимит 80 символов
         pass
+
+    """метод клонирования объекта"""
+    def clone(self):
+        card_clone = copy.copy(self)
+        return card_clone
+
 
 class AttackCard(Card):
     

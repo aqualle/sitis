@@ -135,6 +135,7 @@ class Orichalcum(Relic): #+
         self.action_text = ""
 
     def on_turn_end(self, player: "Player"):
+
         if player.block == 0:
             player.block += 6
 

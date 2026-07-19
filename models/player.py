@@ -27,32 +27,47 @@ class Player:
         self.removed_cards = []   # карты, удалённые из игры на этот бой
         self.temporary_deck = []
 
-        self.relics: list[Relic] = [el() for el in Relic.__subclasses__()
-            ]
+       # self.relics: list[Relic] = [el() for el in Relic.__subclasses__()
+       #     ]
+        self.relics = [
+            BurningBlood()
+        ]
         # BurningBlood(), SnakeRing(), AncientTeaSet(), Anchor(), BagOfMarbles(), BagOfPreparation(), BloodVial(), BronzeScales()
         self.potions = []
         self.potion_slots = 3
 
         self._init_deck()
 
+    # сделал список через .clone() т.к. переменные в списках
+    # ссылались на один объект, а не создавали несколько экземпляров
+    # одной карты
     def _init_deck(self):
-        from data.cards import STRIKE, DEFEND, BASH, FLAMMABILITY, CLEAVE
-        self.deck = [
-            STRIKE, STRIKE, STRIKE, STRIKE,
-            DEFEND, DEFEND, DEFEND, DEFEND,
-            BASH,
-            FLAMMABILITY,
-            CLEAVE
-        ]
-        
-        self.deck = [
-            DEFEND, BODYSLAM, CLASH, FLEX, HEAVYBLADE,
-            WAVE, POMMEL_STRIKE, SHRUG_IT_OFF, PERFECTED_STRIKE, BLUDGEON,
-            BLOODLETTING, ENTRENCH, HEMOKINESIS, TWIN_STRIKE, DROPKICK,
-            SWORD_BOOMERANG, THUNDER_CLAP
+        self.deck = (
+            [STRIKE.clone() for _ in range(4)]
+            + [DEFEND.clone() for _ in range(4)]
+            + [BASH.clone()]
+        )
 
-        ]
+ #   def _init_deck(self):
+ #       from data.cards import STRIKE, DEFEND, BASH, FLAMMABILITY, CLEAVE
+ #       self.deck = [
+ #           STRIKE, STRIKE, STRIKE, STRIKE,
+ #           DEFEND, DEFEND, DEFEND, DEFEND,
+#            BASH,
+#            FLAMMABILITY,
+#            CLEAVE
+#       ]
+        
+#        self.deck = [
+#            DEFEND, BODYSLAM, CLASH, FLEX, HEAVYBLADE,
+#            WAVE, POMMEL_STRIKE, SHRUG_IT_OFF, PERFECTED_STRIKE, BLUDGEON,
+#            BLOODLETTING, ENTRENCH, HEMOKINESIS, TWIN_STRIKE, DROPKICK,
+#            SWORD_BOOMERANG, THUNDER_CLAP
+
+#        ]
         self.shuffle()
+        print(type(self.deck))
+        print(len(self.deck))
 
     def shuffle(self):
         random.shuffle(self.deck)
@@ -68,7 +83,20 @@ class Player:
         self.hand = []
         self.discard = []
         self.removed_cards = []
+
         self.shuffle()
+
+        self.energy = self.max_energy
+        self.block = 0
+        self.strength = 0
+        self.temp_str = 0
+        self.dexterity = 0
+        self.temp_dex = 0
+        self.vulnerable = 0
+        self.weakness = 0
+        self.thorns = 0
+
+        self.temporary_deck.clear()
 
     def draw_cards(self, count: int):
         for _ in range(count):
@@ -112,12 +140,29 @@ class Player:
         self.potions.pop(index)
         return result
 
+    def start_turn(self):
+
+        self.energy = self.max_energy
+        self.block = 0
+        self.draw_cards(5)
+
     def end_turn(self):
         self.discard.extend(self.hand)
-        self.hand = []
-        self.energy = self.max_energy
+        # очищение лучше делать через clear(), т.к.
+        # list = [] создаёт новый список, а не очищает существующий
+        self.hand.clear()
+
         if self.vulnerable > 0:
             self.vulnerable -= 1
+
+        if self.weakness > 0:
+            self.weakness -= 1
+
+        self.strength -= self.temp_str
+        self.temp_str = 0
+
+        self.dexterity -= self.temp_dex
+        self.temp_dex = 0
 
     def take_damage(self, amount: int):
         actual = max(0, amount - self.block)
@@ -139,3 +184,5 @@ class Player:
         if self.vulnerable:
             parts.append(f"Уязвимость {self.vulnerable} ходов")
         return ", ".join(parts) or "нет"
+
+
