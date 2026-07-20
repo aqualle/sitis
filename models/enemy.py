@@ -19,7 +19,7 @@ class Enemy:
         
     def take_damage(self, amount: int):
         actual = max(0, amount - self.block)
-        self.hp -= actual
+        self.hp = max(0, self.hp - actual)
         self.block = max(0, self.block - amount)
         return actual
 
@@ -36,8 +36,7 @@ class Enemy:
                 damage = int(damage * 1.5)
             actual = max(0, damage - player.block)
             blocked = damage - actual
-            player.hp -= actual
-            player.block = max(0, player.block - damage)
+            player.take_damage(damage)
             log = f"👾 {self.name} атакует! Нанесено {actual} урона ({blocked} заблокировано)."
             if player.thorns > 0:
                 damage_taken = self.take_damage(player.thorns)
@@ -56,4 +55,3 @@ class Enemy:
             self.vulnerable -= 1
         if self.weakness > 0:
             self.weakness -= 1
-

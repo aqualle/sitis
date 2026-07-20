@@ -5,16 +5,18 @@ if TYPE_CHECKING:
     from .game import Game
 
 class Relic:
-    def __init__(self, name: str, description: str, rarity: int = 1, req: list[str] = ['player']):
+    def __init__(self, name: str, description: str, rarity: int = 1, req: list[str] | None = None):
         self.name = name
         self.description = description
         self.rarity = rarity
-        self.req = req
+        self.req = req or ['player']
         self.action_text = ""
 
     def on_battle_start(self, player: "Player" = None, game: "Game" = None): pass
 
     def on_turn_start(self, player: "Player" = None, game: "Game" = None): pass
+
+    def on_turn_end(self, player: "Player" = None, game: "Game" = None): pass
     
     def on_battle_end(self, player: "Player" = None, game: "Game" = None): pass
 
@@ -112,6 +114,9 @@ class HappyFlower(Relic): #+
         if self.turn_counter % 3 == 0:
             player.energy += 1
 
+    def on_battle_start(self, player: "Player"):
+        self.turn_counter = 0
+
 class Lantern(Relic): #+
     def __init__(self):
         super().__init__("Фонарь", "В первом ходу боя даёт 1 Энергию")
@@ -164,6 +169,9 @@ class HornCleat(Relic):
         if self.turn_counter == 2:
             player.block += 14
 
+    def on_battle_start(self, player: "Player"):
+        self.turn_counter = 0
+
 
 
 class MeatOnTheBone(Relic):
@@ -208,9 +216,7 @@ class Calipers(Relic):
         self.action_text = ""
 
     def on_turn_start(self, player: "Player"):
-        if player.block > 15:
-            player.block = 15
-        # иначе остаётся как есть
+        player.block = max(0, player.block - 15)
 
 
 class CaptainsWheel(Relic):
@@ -223,6 +229,9 @@ class CaptainsWheel(Relic):
         self.turn_counter += 1
         if self.turn_counter == 3:
             player.block += 18
+
+    def on_battle_start(self, player: "Player"):
+        self.turn_counter = 0
 
 
 
@@ -241,6 +250,9 @@ class StoneCalendar(Relic):
         if self.turn_counter == 7:
             for enemy in game.enemies:
                 enemy.take_damage(52)
+
+    def on_battle_start(self, player: "Player", game: "Game"):
+        self.turn_counter = 0
 
 
 

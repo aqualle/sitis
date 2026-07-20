@@ -95,13 +95,9 @@ class Game:
             e.weakness = 0
             
 
-        self.player.potions = []
-        self.player.potions.append(BlockPotion())  # даём одно зелье
-        self.player.draw_cards(5)
-
         self.trigger_relic_event("on_battle_start")
-
         self.is_player_turn = True
+        self._start_player_turn(first_turn=True)
         enemy_names = ", ".join(e.name for e in self.enemies)
         self.action_log = f"⚔️ Бой с {enemy_names} начат! (Ход {self.turn_count+1})"
         logger.info(f"Battle started. Enemies: {enemy_names}")
@@ -117,6 +113,8 @@ class Game:
         if self.game_over:
             return "Игра окончена."
 
+        if card_index < 0 or card_index >= len(self.player.hand):
+            return "Неверный индекс карты."
         card = self.player.hand[card_index]
         if self.player.energy < card.cost:
             return f"Недостаточно энергии. Нужно {card.cost}, есть {self.player.energy}."
@@ -124,38 +122,42 @@ class Game:
         alive = self.get_alive_enemies()
         from .card import AoEAttackCard
 
+        alive_before_play = set(id(enemy) for enemy in alive)
         if isinstance(card, AoEAttackCard):
             result = card.play(self.player, targets=alive)
         else:
             if target_index is None:
                 result = card.play(self.player)
             else:
-                if target_index >= len(alive):
+                if target_index < 0 or target_index >= len(alive):
                     return "Неверный индекс цели."
                 target = alive[target_index]
                 result = card.play(self.player, target=target)
-        if result not in ["Нельзя разыграть! В руке не только атаки.", "Нет цели."]:
+        failed = result in ["Нельзя разыграть! В руке не только атаки.", "Нет цели.", "Нет целей."] or result.startswith("Неизвестный")
+        if not failed:
             self.player.hand.pop(card_index)
         from .card import PowerCard
         if isinstance(card, PowerCard):
             self.player.removed_cards.append(card)
         else:
-            if result not in ["Нельзя разыграть! В руке не только атаки.", "Нет цели."]:
+            if not failed:
                 self.player.discard.append(card)
+
+        if not failed:
+            self.trigger_relic_event("on_card_played", card=card)
+            for enemy in self.enemies:
+                if id(enemy) in alive_before_play and not enemy.is_alive():
+                    self.trigger_relic_event("on_enemy_death", enemy=enemy)
 
         self.action_log += f"\n{result}"
 
+        if not self.player.is_alive():
+            self.action_log += f"\n💀 {self.player.name} погиб! Игра окончена."
+            self.game_over = True
+            return result
+
         if not self.get_alive_enemies():
-            self.action_log += f"\n🎉 Все враги повержены!"
-            gold_reward = 20
-            self.gold += gold_reward
-            self.action_log += f"\n💰 Получено {gold_reward} золота."
-            self.trigger_relic_event("on_battle_end")
-            #self.game_over = True
-            
-            self.previous_state = self.state
-            self.state = "map"
-            self.advance_map()
+            self._finish_battle()
 
         return result
 
@@ -172,7 +174,7 @@ class Game:
         self.action_log += f"\n{result}"
         return result
 
-    def trigger_relic_event(self, event_name):
+    def trigger_relic_event(self, event_name, **extra_kwargs):
         for relic in self.player.relics:
             event_method = getattr(relic, event_name, None)
 
@@ -185,8 +187,33 @@ class Game:
                 kwargs["player"] = self.player
             if "game" in relic.req:
                 kwargs["game"] = self
+            kwargs.update(extra_kwargs)
 
             event_method(**kwargs)
+
+    def _start_player_turn(self, first_turn: bool = False):
+        """Start a player turn in the order used by Slay the Spire.
+
+        Block normally disappears before drawing.  Calipers is the one relic
+        that changes this rule and reduces retained block instead.
+        """
+        if not first_turn:
+            if any(relic.__class__.__name__ == "Calipers" for relic in self.player.relics):
+                pass
+            else:
+                self.player.block = 0
+        self.player.start_turn()
+        self.trigger_relic_event("on_turn_start")
+
+    def _finish_battle(self):
+        self.action_log += "\n🎉 Все враги повержены!"
+        gold_reward = 20
+        self.gold += gold_reward
+        self.action_log += f"\n💰 Получено {gold_reward} золота."
+        self.trigger_relic_event("on_battle_end")
+        self.previous_state = self.state
+        self.state = "map"
+        self.advance_map()
 
 
 
@@ -200,17 +227,21 @@ class Game:
 
         #в движке уже была осуществлена неполная логика
         #достаточно вызвать метод end_turn у self.player
-        self.player.end_turn()
-
         self.trigger_relic_event("on_turn_end")
+        self.player.end_turn()
 
         self.is_player_turn = False
         self.turn_count += 1
 
+        alive_before_enemy_phase = set(id(enemy) for enemy in self.get_alive_enemies())
         for enemy in self.enemies:
             if enemy.is_alive():
                 enemy_action = enemy.act(self.player)
                 self.action_log += f"\n🤖 {enemy.name}: {enemy_action}"
+
+        for enemy in self.enemies:
+            if id(enemy) in alive_before_enemy_phase and not enemy.is_alive():
+                self.trigger_relic_event("on_enemy_death", enemy=enemy)
 
         if not self.player.is_alive():
             self.action_log += f"\n💀 {self.player.name} погиб! Игра окончена."
@@ -218,37 +249,13 @@ class Game:
             return self.action_log
 
         if not self.get_alive_enemies():
-            self.action_log += f"\n🎉 Все враги повержены!"
-            gold_reward = 20
-            self.gold += gold_reward
-            self.action_log += f"\n💰 Получено {gold_reward} золота."
-
-            self.trigger_relic_event("on_battle_end")
-            #self.game_over = True
-            
-            # for card in self.player.hand:
-            #     if card.is_temporary:
-            #         del card
-            
-            # for card in self.player.discard:
-            #     if card.is_temporary:
-            #         del card
-            
-            # for card in self.player.deck:
-            #     if card.is_temporary:
-            #         del card
-            
-            self.previous_state = self.state
-            self.state = "map"
-            self.advance_map()
+            self._finish_battle()
             return self.action_log
 
         for e in self.enemies:
             e.end_turn()
 
-        self.player.start_turn() # начало нового хода
-
-        self.trigger_relic_event("on_turn_start")
+        self._start_player_turn()
 
         self.is_player_turn = True
 
@@ -305,8 +312,8 @@ class Game:
     def buy_potion(self):
         if self.gold < 50:
             return "❌ Недостаточно золота. Нужно 50."
-        if len(self.player.potions) >= 3:
-            return "❌ У вас уже 3 зелья (максимум)."
+        if len(self.player.potions) >= self.player.potion_slots:
+            return f"❌ У вас уже {self.player.potion_slots} зелья (максимум)."
         self.gold -= 50
         self.player.potions.append(BlockPotion())
         self.action_log = "🛒 Куплено зелье защиты за 50 золота."
@@ -403,7 +410,7 @@ class Game:
             status += f"🧑 Герой: ❤️ {self.player.hp}/{self.player.max_hp} | ⚡ Энергия {self.player.energy}/{self.player.max_energy}\n"
             status += f"✨ Эффекты: {self.get_target_effects(self.player)}\n"
             for enemy in self.enemies:
-                status += f"👾 {enemy.name}: ❤️ {self.enemy.hp}/{self.enemy.max_hp}  🛡️ {self.enemy.block}\n"
+                status += f"👾 {enemy.name}: ❤️ {enemy.hp}/{enemy.max_hp}  🛡️ {enemy.block}\n"
             return status
 
         status = ""
