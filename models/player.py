@@ -66,8 +66,6 @@ class Player:
 
 #        ]
         self.shuffle()
-        print(type(self.deck))
-        print(len(self.deck))
 
     def shuffle(self):
         random.shuffle(self.deck)
@@ -141,13 +139,11 @@ class Player:
         return result
 
     def start_turn(self):
-
         self.energy = self.max_energy
-        self.block = 0
         self.draw_cards(5)
 
     def end_turn(self):
-        self.discard.extend(self.hand)
+        self.discard.extend(card for card in self.hand if not card.is_temporary)
         # очищение лучше делать через clear(), т.к.
         # list = [] создаёт новый список, а не очищает существующий
         self.hand.clear()
@@ -166,7 +162,7 @@ class Player:
 
     def take_damage(self, amount: int):
         actual = max(0, amount - self.block)
-        self.hp -= actual
+        self.hp = max(0, self.hp - actual)
         self.block = max(0, self.block - amount)
         return actual
 
@@ -184,5 +180,4 @@ class Player:
         if self.vulnerable:
             parts.append(f"Уязвимость {self.vulnerable} ходов")
         return ", ".join(parts) or "нет"
-
 

@@ -1,22 +1,18 @@
-from typing import TYPE_CHECKING, Union
-if TYPE_CHECKING:
-    from .player import Player
-    from .game import Game
-    from .enemy import Enemy
+"""Card primitives and the combat damage rules shared by all cards."""
+
+from __future__ import annotations
+
 import copy
+from typing import TYPE_CHECKING, Union
+
+if TYPE_CHECKING:
+    from .enemy import Enemy
+    from .player import Player
+
 
 class Card:
-    """_summary_
-
-    Args:
-        name - имя карты. Максимум 80 символов, но столько никогда не будет, ха-ха
-        cost - стоимость в энергии
-        description - не подсчитанное описание, для списка карт
-        card_type = attack, power, skill
-        rarity = 1, 2, 3 (common, uncommon, rare)
-        is_temporary - переключатель для карт, полученных из зелий карт, копий карт и других приколов
-    """
-    def __init__(self, name: str, cost: int, description: str, card_type: str, rarity: int = 1, is_temporary: bool = False):
+    def __init__(self, name: str, cost: int, description: str, card_type: str,
+                 rarity: int = 1, is_temporary: bool = False):
         self.name = name
         self.cost = cost
         self.description = description
@@ -24,111 +20,92 @@ class Card:
         self.rarity = rarity
         self.is_temporary = is_temporary
 
-    
-    def play(self, player, target=None): #метод, который вызывается, когда нужно применить эффект карты
-        pass
+    def play(self, player: "Player", target=None) -> str:
+        raise NotImplementedError(f"{self.name} has no play effect")
 
-    def __str__(self):
-        return f"{self.name} ({self.cost} эн.)"
+    def get_descr(self, player: "Player", target: "Enemy" = None) -> str:
+        return self.description
 
-    def get_descr(self, player: "Player", target: "Enemy" = None): #получение описания с подсчитанными цифрами. Лимит 80 символов
-        pass
-
-    """метод клонирования объекта"""
     def clone(self):
-        card_clone = copy.copy(self)
-        return card_clone
+        return copy.copy(self)
 
 
 class AttackCard(Card):
-    
-    def __init__(self, name: str, cost: int, damage: int, description: str, rarity: int = 1, is_temporary: bool = False):
+    def __init__(self, name: str, cost: int, damage: int, description: str,
+                 rarity: int = 1, is_temporary: bool = False):
         super().__init__(name, cost, description, "attack", rarity, is_temporary)
         self.damage = damage
 
-    def calculate_damage(self, player: "Player", target: "Enemy" = None) -> int:
-        damage = self.damage + player.strength
+    def calculate_damage(self, player: "Player", target: "Enemy" = None,
+                         base_damage: int | None = None) -> int:
+        """Calculate one hit, applying Strength, Weak and Vulnerable once."""
+        damage = max(0, (self.damage if base_damage is None else base_damage) + player.strength)
         if player.weakness > 0:
             damage = int(damage * 0.75)
-        if isinstance(target, list):
-            target = target[0]
-        if hasattr(target, 'vulnerable') and target.vulnerable > 0:
+        if target is not None and target.vulnerable > 0:
             damage = int(damage * 1.5)
-        return damage
-    
-    def play(self, player: "Player", target: "Enemy" = None):
-        if target:
-            damage = self.calculate_damage(player, target)
-            target.take_damage(damage)
-            player.energy -= self.cost
-            log = f"⚔️ Нанесено {damage} урона {target.name}."
-            if target.thorns > 0:
-                damage_taken = player.take_damage(target.thorns)
-                log = f"{log}\n Нанесено {target.thorns} урона от шипов противника! ({damage_taken} по хп)"
-            return log
-        return "Нет цели."
+        return max(0, damage)
 
-    def get_descr(self, player: "Player", target: Union["Enemy", list["Enemy"]] = None):
-        
+    def deal_damage(self, player: "Player", target: "Enemy",
+                    base_damage: int | None = None) -> tuple[int, int]:
+        damage = self.calculate_damage(player, target, base_damage)
+        actual = target.take_damage(damage)
+        thorns_damage = player.take_damage(target.thorns) if target.thorns > 0 else 0
+        return actual, thorns_damage
+
+    def play(self, player: "Player", target: "Enemy" = None) -> str:
+        if target is None:
+            return "Нет цели."
+        actual, thorns_damage = self.deal_damage(player, target)
+        player.energy -= self.cost
+        log = f"⚔️ Нанесено {actual} урона {target.name}."
+        if thorns_damage:
+            log += f"\n🩸 Получено {thorns_damage} урона от шипов."
+        return log
+
+    def get_descr(self, player: "Player", target: "Enemy" = None) -> str:
         return f"Наносит {self.calculate_damage(player, target)} урона."
 
+
 class AoEAttackCard(AttackCard):
-    """Карта, наносящая урон всем врагам."""
-
-    def __init__(self, name: str, cost: int, damage: int, description: str, rarity: int = 1, is_temporary: bool = False):
-        super().__init__(name, cost, damage, description, rarity, is_temporary)
-
-    def play(self, player, targets=None):
+    def play(self, player: "Player", targets=None) -> str:
         if not targets:
             return "Нет целей."
+        total = 0
         for target in targets:
             if target.is_alive():
-                dmg = super().calculate_damage(player, target)
-                target.take_damage(dmg)
+                actual, _ = self.deal_damage(player, target)
+                total += actual
         player.energy -= self.cost
-        return f"⚔️ Применено {self.name} по всем врагам."
+        return f"⚔️ {self.name}: нанесено {total} урона всем врагам."
 
-    def get_descr(self, player, target=None):
-        damage = self.damage + player.strength
-        if player.weakness > 0:
-            damage = int(damage * 0.75)
-        if isinstance(target, list):
-            if all(hasattr(x, 'vulnerable') for x in target) and all(x.vulnerable > 0 for x in target):
-                damage = int(damage * 1.5)
-            else:
-                pass
-        if hasattr(target, 'vulnerable') and target.vulnerable > 0:
-            damage = int(damage * 1.5)
-        return f"Наносит {damage} урона по всем врагам."
+    def get_descr(self, player: "Player", target: Union["Enemy", list["Enemy"], None] = None) -> str:
+        sample = target[0] if isinstance(target, list) and target else target
+        return f"Наносит {self.calculate_damage(player, sample)} урона всем врагам."
 
 
 class SkillCard(Card):
-    def __init__(self, name: str, cost: int, block: int, description: str, rarity: int = 1, is_temporary: bool = False):
+    def __init__(self, name: str, cost: int, block: int, description: str,
+                 rarity: int = 1, is_temporary: bool = False):
         super().__init__(name, cost, description, "skill", rarity, is_temporary)
         self.block = block
 
-    
-    def play(self, player: "Player", target: "Enemy" =None):
-        
-        return ""
-    
-    def get_descr(self, player, target = None):
-        return super().get_descr(player, target)
-
 
 class PowerCard(Card):
-    def __init__(self, name: str, cost: int, effect: str, description: str, rarity: int = 1, is_temporary: bool = False):
+    def __init__(self, name: str, cost: int, effect: str, description: str,
+                 rarity: int = 1, is_temporary: bool = False):
         super().__init__(name, cost, description, "power", rarity, is_temporary)
         self.effect = effect
 
-    def play(self, player, target=None):
+    def play(self, player: "Player", target=None) -> str:
         if self.effect == "strength":
             player.strength += 2
         elif self.effect == "dexterity":
             player.dexterity += 2
+        else:
+            return "Неизвестный эффект силы."
         player.energy -= self.cost
         return f"💪 Применён эффект: {self.effect}."
 
-    def get_descr(self, player, target = None):
-        return f"💪 Применяет эффект: {self.effect} в количестве 2."
-
+    def get_descr(self, player: "Player", target=None) -> str:
+        return "Даёт 2 силы." if self.effect == "strength" else "Даёт 2 ловкости."
